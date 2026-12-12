@@ -117,3 +117,15 @@ describe('visibleDecisions', () => {
     expect(visibleDecisions([page], null).records[0]).toMatchObject({ reviewed: false, excerpt: 'We accepted...' });
   });
 });
+
+describe('relevantText', () => {
+  it('keeps the paragraphs of a decision log that mention the package or its advisories', async () => {
+    const { relevantText } = await import('./decisions');
+    const { SAMPLE_PAGE_BODY } = await import('../sample');
+    const text = relevantText(SAMPLE_PAGE_BODY, { advisories: ['CVE-2021-23337', 'CVE-2020-8203'], packageTerm: 'lodash' });
+    expect(text).toContain('we accept the risk of CVE-2020-8203 in lodash');
+    expect(text).toContain('lodash prototype pollution');
+    expect(text).not.toContain('Log4Shell');
+    expect(relevantText('<p>Nothing relevant &amp; here</p>', { advisories: ['CVE-1'], packageTerm: null })).toBe('');
+  });
+});

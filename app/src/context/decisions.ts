@@ -42,6 +42,34 @@ export const jql = (t: Terms, excludeKey?: string | null) =>
 
 const clip = (s: string) => (s.length > EXCERPT ? `${s.slice(0, EXCERPT)}...` : s);
 
+/**
+ * The parts of a page (storage format) that mention a search term: the search excerpt is often the top of the page,
+ * which on a decision log is usually about something else. Empty when nothing matches.
+ */
+export function relevantText(storage: string, t: Terms): string {
+  const terms = [...t.advisories, ...(t.packageTerm ? [t.packageTerm] : [])].map((x) => x.toLowerCase());
+  const blocks = storage
+    .split(/<\/(?:p|h[1-6]|li|td|th|pre)>|<br\s*\/?>/i)
+    .map((b) => b.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim())
+    .filter((b) => b && terms.some((term) => b.toLowerCase().includes(term)));
+  return clip(blocks.join(' ... '));
+}
+
+/** Replaces each page's search excerpt with the paragraphs that mention the terms (falls back to the excerpt). */
+async function withRelevantText(candidates: Candidate[], t: Terms, as: As): Promise<Candidate[]> {
+  return Promise.all(
+    candidates.map(async (c) => {
+      const res = await client(as)
+        .requestConfluence(route`/wiki/api/v2/pages/${c.ref.slice('confluence:'.length)}?body-format=storage`)
+        .catch(() => null);
+      if (!res?.ok) return c;
+      const body = (await res.json()) as { body?: { storage?: { value?: string } } };
+      const text = relevantText(body.body?.storage?.value ?? '', t);
+      return text ? { ...c, excerpt: text } : c;
+    }),
+  );
+}
+
 /** Plain text of an Atlassian Document Format node. */
 export function adfText(node: unknown): string {
   if (!node || typeof node !== 'object') return '';
@@ -60,7 +88,7 @@ export async function searchConfluence(t: Terms, as: As): Promise<Candidate[]> {
     results?: { content?: { id?: string; title?: string; _links?: { webui?: string } }; title?: string; excerpt?: string; lastModified?: string }[];
     _links?: { base?: string };
   };
-  return (body.results ?? []).flatMap((r) =>
+  const found = (body.results ?? []).flatMap((r) =>
     r.content?.id
       ? [
           {
@@ -75,6 +103,7 @@ export async function searchConfluence(t: Terms, as: As): Promise<Candidate[]> {
         ]
       : [],
   );
+  return withRelevantText(found, t, as);
 }
 
 export async function searchJira(t: Terms, as: As, excludeKey?: string | null): Promise<Candidate[]> {

@@ -12,12 +12,13 @@ export type SpaceList = { available: true; spaces: Space[] } | { available: fals
 /** Global spaces the app can see, or why Confluence is not reachable (no Confluence on the site, missing install). */
 export async function listSpaces(): Promise<SpaceList> {
   try {
-    const res = await api.asApp().requestConfluence(route`/wiki/api/v2/spaces?type=global&status=current&limit=100`);
+    const res = await api.asApp().requestConfluence(route`/wiki/api/v2/spaces?status=current&limit=100`);
     console.log(`listSpaces: Confluence HTTP ${res.status}`);
     if (!res.ok) return { available: false, reason: `Confluence answered HTTP ${res.status}` };
-    const body = (await res.json()) as { results?: Space[] };
+    const body = (await res.json()) as { results?: (Space & { type?: string })[] };
+    // Newer sites create collaboration or knowledge-base spaces, not only "global" ones; only personal spaces are left out.
     // shortcut: first 100 spaces only; add cursor paging if a site has more.
-    return { available: true, spaces: (body.results ?? []).map(({ id, key, name }) => ({ id, key, name })) };
+    return { available: true, spaces: (body.results ?? []).filter((sp) => sp.type !== 'personal').map(({ id, key, name }) => ({ id, key, name })) };
   } catch (e) {
     console.log(`listSpaces failed: ${String(e)}`);
     return { available: false, reason: String((e as Error).message ?? e) };
