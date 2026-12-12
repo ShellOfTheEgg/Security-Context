@@ -640,10 +640,20 @@ function AuditTab() {
     key: `${r.at}-${i}`,
     cells: [
       { key: 'at', content: new Date(r.at).toLocaleString() },
-      { key: 'actor', content: r.actor === 'system' ? 'System' : <User accountId={r.actor} /> },
+      { key: 'actor', content: r.actor === 'system' ? 'System' : r.actor === 'closed-account' /* CLOSED_ACCOUNT; model.ts uses node:crypto, so not imported here */ ? 'Closed account' : <User accountId={r.actor} /> },
       { key: 'action', content: r.action },
       { key: 'subject', content: r.subject },
-      { key: 'detail', content: r.detail },
+      {
+        key: 'detail',
+        content: r.contact ? (
+          <Inline space="space.050" alignBlock="center" shouldWrap>
+            <Text>{r.detail}</Text>
+            <User accountId={r.contact} />
+          </Inline>
+        ) : (
+          r.detail
+        ),
+      },
     ],
   }));
 
@@ -747,7 +757,21 @@ function FindingsTab() {
         <Text>Open findings from the latest scan, overdue first. Owning teams can also accept a risk by asking the Rovo agent.</Text>
       </Inline>
       <DynamicTable
-        head={head('Priority', 'Advisory', 'Package', 'Service', 'Due', 'Issue', 'Status', '')}
+        // Widths in percent: without them Due and Issue get squeezed and wrap ("2026-/12-14") on narrow windows.
+        head={{
+          cells: (
+            [
+              ['Priority', 7],
+              ['Advisory', 14],
+              ['Package', 22],
+              ['Service', 14],
+              ['Due', 13],
+              ['Issue', 8],
+              ['Status', 11],
+              ['', 11],
+            ] as const
+          ).map(([content, width]) => ({ key: content || 'actions', content, width })),
+        }}
         rows={table}
         isLoading={rows === null}
         emptyView={<Text>No open findings. Run a scan from the Audit log tab.</Text>}

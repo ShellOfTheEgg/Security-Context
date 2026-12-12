@@ -220,6 +220,7 @@ permissions:
     read:page:confluence: {}
     write:page:confluence: {}
     storage:app: {}
+    report:personal-data: {}
     read:graph:project:jira:
       allowImpersonation: true
     read:graph:team:atlassian:

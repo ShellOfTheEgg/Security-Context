@@ -140,6 +140,22 @@ export async function audit(record: Omit<AuditRecord, 'at'>): Promise<void> {
   await kvs.set(key, { ...record, at: new Date(now).toISOString() });
 }
 
+/** Every audit entry with its key. shortcut: reads the whole log in one go; page in batches if it grows past tens of thousands. */
+export async function allAudit(): Promise<{ key: string; value: AuditRecord }[]> {
+  const out: { key: string; value: AuditRecord }[] = [];
+  let cursor: string | undefined;
+  do {
+    let query = kvs.query().where('key', WhereConditions.beginsWith('audit:')).limit(100);
+    if (cursor) query = query.cursor(cursor);
+    const page = await query.getMany<AuditRecord>();
+    out.push(...page.results);
+    cursor = page.nextCursor;
+  } while (cursor);
+  return out;
+}
+
+export const replaceAudit = (key: string, record: AuditRecord) => kvs.set(key, record);
+
 export async function listAudit(limit = 50, cursor?: string): Promise<{ records: AuditRecord[]; cursor?: string }> {
   let query = kvs.query().where('key', WhereConditions.beginsWith('audit:')).limit(limit);
   if (cursor) query = query.cursor(cursor);

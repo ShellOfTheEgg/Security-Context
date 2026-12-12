@@ -1,7 +1,7 @@
 // Weekly digest (F4) with the week's decisions from the audit log (F3 export), as a Confluence page.
 import { upsertPage } from './confluence';
 import { load } from './index';
-import type { AuditRecord, Finding } from './model';
+import { AuditRecord, CLOSED_ACCOUNT, Finding } from './model';
 import { allOpen, Data, teamCounts } from './rovo/context';
 import * as store from './store';
 
@@ -32,7 +32,8 @@ const table = (head: string[], rows: string[][]) =>
   `<table><tbody><tr>${head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 // Confluence renders these: a live Jira issue (key and status) and a user mention.
 const jiraIssue = (key: string | null) => (key ? `<ac:structured-macro ac:name="jira"><ac:parameter ac:name="key">${esc(key)}</ac:parameter></ac:structured-macro>` : '-');
-const user = (accountId: string) => (accountId === 'system' ? 'System' : `<ac:link><ri:user ri:account-id="${esc(accountId)}" /></ac:link>`);
+const user = (accountId: string) =>
+  accountId === 'system' ? 'System' : accountId === CLOSED_ACCOUNT ? 'Closed account' : `<ac:link><ri:user ri:account-id="${esc(accountId)}" /></ac:link>`;
 const link = (href: string, text: string) => `<a href="${esc(href)}">${esc(text)}</a>`;
 const status = (colour: string, title: string) =>
   `<ac:structured-macro ac:name="status"><ac:parameter ac:name="colour">${colour}</ac:parameter><ac:parameter ac:name="title">${esc(title)}</ac:parameter></ac:structured-macro>`;
@@ -96,7 +97,7 @@ export function renderDigest(d: Data, resolved: Finding[], audit: AuditRecord[],
     decisions.length
       ? table(
           ['When', 'Who', 'What', 'Subject', 'Detail'],
-          decisions.slice(0, 100).map((a) => [esc(a.at.slice(0, 16).replace('T', ' ')), user(a.actor), esc(a.action), esc(a.subject), esc(a.detail)]),
+          decisions.slice(0, 100).map((a) => [esc(a.at.slice(0, 16).replace('T', ' ')), user(a.actor), esc(a.action), esc(a.subject), `${esc(a.detail)}${a.contact ? ` ${user(a.contact)}` : ''}`]),
         )
       : '<p>No decisions recorded in the last 7 days.</p>',
 

@@ -12,14 +12,14 @@ Security Context ("the app") is a Forge app for Jira and Confluence, built by Os
 
 ## Data the app stores
 
-This includes personal data: Atlassian account ids, a display name in the audit log, and any personal details that appear in free text (acceptance reasons and excerpts). The app does not store email addresses.
+This includes personal data: Atlassian account ids, and any personal details that appear in free text (acceptance reasons and excerpts). The app does not store names or email addresses; names are shown live from Atlassian.
 
 Stored in Forge storage for your site:
 
 - **Inventory set up by your admins:** service names, Jira project keys, owning team ids and names, the primary contact's Atlassian account id, and package names and versions.
 - **Findings:** advisory ids, scores, priorities, due dates, linked Jira issue keys, and risk acceptances (who accepted, the reason given, and the end date). Reasons are free text and may mention people.
 - **Prior-decision records:** titles, links and short excerpts of Confluence pages and Jira issues on your site that mention a tracked advisory or package, plus the AI-generated summary of them.
-- **Audit log:** who changed what and when, by Atlassian account id. Service changes also record the primary contact's display name.
+- **Audit log:** who changed what and when, by Atlassian account id. Service changes also record the primary contact's account id.
 - **Settings:** SLA targets, the chosen Confluence space, and the account id used for background Teamwork Graph reads.
 
 The app also writes to your site: it creates and comments on Jira issues, and publishes Confluence pages (the weekly digest, and an optional sample page).
@@ -45,6 +45,9 @@ None of these requests include user names, account ids, email addresses, issue c
 - The developer can see the app's operational logs in the Atlassian developer console. These may contain package names, counts and error messages, and are kept as long as Atlassian retains Forge logs.
 
 ## Retention and deletion
+
+Every day, the app reports the account ids it stores to Atlassian's personal data reporting API. When an account has been closed, the app removes its id from service contacts, risk acceptances, the audit log and settings, replacing it with "closed account".
+
 
 Data stays in Forge storage while the app is installed. Uninstalling the app removes its stored data according to Atlassian's Forge data-deletion process. Jira issues, comments and Confluence pages the app created stay on your site until you delete them.
 

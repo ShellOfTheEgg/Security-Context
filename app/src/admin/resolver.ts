@@ -103,17 +103,15 @@ resolver.define(
     if (expectedRevision === null) await store.createService(service);
     else await store.updateService(service, expectedRevision);
     await claimGraphIdentityIfUnset(context.accountId);
-    // The primary contact gets issues assigned, so the audit names it and says when it changed.
-    const contactName = service.contactAccountId
-      ? ((await teamMembers(service.teamAri!).catch(() => [])).find((m) => m.accountId === service.contactAccountId)?.name ?? 'a team member')
-      : 'none';
+    // The primary contact gets issues assigned, so the audit records who it is (by account ID, shown by name) and whether it changed.
     const contactChanged = before !== undefined && before.contactAccountId !== service.contactAccountId;
     if (contactChanged) await reassignIssues(service.id, before.contactAccountId, service.contactAccountId, await store.findingsByStatus('open'), context.accountId);
     await store.audit({
       actor: context.accountId,
       action: expectedRevision === null ? 'service.created' : 'service.updated',
       subject: service.name,
-      detail: `project ${service.jiraProjectKey}, team ${service.teamName ?? 'none'}, primary contact ${contactName}${contactChanged ? ' (changed)' : ''}, ${service.exposure}/${service.criticality}`,
+      detail: `project ${service.jiraProjectKey}, team ${service.teamName ?? 'none'}, primary contact ${service.contactAccountId ? (contactChanged ? 'changed to' : 'kept as') : 'none'}, ${service.exposure}/${service.criticality}`,
+      ...(service.contactAccountId ? { contact: service.contactAccountId } : {}),
     });
     return service;
   }),

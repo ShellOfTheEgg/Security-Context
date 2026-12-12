@@ -38,11 +38,15 @@ export interface Settings {
 
 export interface AuditRecord {
   at: string; // ISO timestamp
-  actor: string; // Atlassian account ID, or 'system' for scheduled jobs
+  actor: string; // Atlassian account ID, 'system' for scheduled jobs, or CLOSED_ACCOUNT
   action: string;
   subject: string;
   detail: string;
+  contact?: string; // account ID of a service's primary contact (shown by name in the UI, never stored as a name)
 }
+
+/** Stands in for the account ID of someone whose Atlassian account was closed (see privacy.ts). */
+export const CLOSED_ACCOUNT = 'closed-account';
 
 export const DEFAULT_SLA: Sla = { P1: 2, P2: 7, P3: 30, P4: 90 };
 export const DEFAULT_SETTINGS: Settings = { graphAccountId: null, defaultSla: DEFAULT_SLA, teamSla: {}, digestSpace: null };

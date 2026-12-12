@@ -3,6 +3,7 @@ import { fetchEpss, fetchKevCves } from '../advisories/exploit';
 import { componentKey, fetchAdvisories } from '../advisories/osv';
 import { syncIssues } from '../jira/issues';
 import { Finding, findingId } from '../model';
+import { removeClosedAccounts } from '../privacy';
 import * as store from '../store';
 import { triage } from '../triage/triage';
 import { Observation, reconcile } from './reconcile';
@@ -118,7 +119,7 @@ export async function runScan(actor: string): Promise<ScanSummary> {
   return summary;
 }
 
-async function lockedScan(actor: string, label: string): Promise<void> {
+async function lockedScan(actor: string, label: string, privacyCheck = false): Promise<void> {
   if (!(await store.acquireScanLock(actor))) {
     await store.audit({ actor, action: 'scan.skipped', subject: label, detail: 'Another scan is still running; this one was not started' });
     return;
@@ -126,6 +127,8 @@ async function lockedScan(actor: string, label: string): Promise<void> {
   try {
     const summary = await runScan(actor);
     console.log(`${label} completed`, JSON.stringify(summary));
+    // A failed privacy check must not fail the scan; it runs again tomorrow.
+    if (privacyCheck) await removeClosedAccounts().catch((e) => console.error('Closed-account check failed', e));
   } catch (e) {
     console.error(`${label} failed`, e);
     await store.audit({ actor, action: 'scan.failed', subject: label, detail: String(e) }).catch(() => undefined);
@@ -136,7 +139,7 @@ async function lockedScan(actor: string, label: string): Promise<void> {
 }
 
 /** Scheduled trigger entry point. */
-export const scheduledScan = () => lockedScan('system', 'Daily scan');
+export const scheduledScan = () => lockedScan('system', 'Daily scan', true);
 
 /** Queue consumer for "Run scan now": runs with the 15-minute limit instead of the 25 seconds a UI call gets. */
 export const queuedScan = (event: { body?: { actor?: string } }) => lockedScan(event.body?.actor ?? 'system', 'Manual scan');
