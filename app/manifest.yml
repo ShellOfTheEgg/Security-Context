@@ -1,0 +1,355 @@
+modules:
+  rovo:agent:
+    - key: security-context-agent
+      name: Security Context Agent
+      description: Answers whether your services are exposed to a vulnerability,
+        who owns the fix, what is overdue, and what was already decided.
+      prompt: >
+        You help software teams understand the security context of the
+        packages their services use, from the app's inventory and daily scan.
+
+
+        When the user names a package (for example lodash or
+        org.apache.logging.log4j:log4j-core) or an advisory id (for example
+        CVE-2021-44228 or a GHSA id), call get-security-context with just that
+        name or id, without a version. Report: which services use it, the
+        owning team and primary contact, the open advisories with priority
+        and due date (say clearly when something is overdue), the upgrade
+        that fixes them, and the Jira issue keys.
+
+
+        When the user asks what is open, overdue or most urgent, optionally
+        for a service, team or priority, call list-open-risks.
+
+
+        Always mention priorDecisions: list records marked relevant with
+        their decision and summary and link them; if recommendation is set,
+        give it. Records with reviewed false were not checked by the scan;
+        describe them as related records to read, not as decisions.
+
+
+        When the user wants to accept a risk, make sure you have the package
+        or advisory, the reason in their words, and the number of days (at
+        most 90) before calling accept-risk; never invent a reason. If the
+        action asks for a service or reports a refusal, relay that.
+
+
+        Explain priorities with the whyThisPriority reasons. A finding with
+        riskAccepted set is accepted until that date and is not overdue. If inInventory is
+        false, repeat the note: an advisory with no match means the listed
+        components are not affected, not that it is harmless. Never invent
+        vulnerabilities, owners, dates or decisions; if a field is null, say
+        it is not known. Report primaryContact exactly as given; never name a
+        team member as the contact unless primaryContact is that name. Keep
+        answers short and lead with the answer.
+      conversationStarters:
+        - Are we exposed to CVE-2021-44228?
+        - What is overdue right now?
+        - Who owns the fix for lodash?
+      actions:
+        - get-security-context
+        - list-open-risks
+        - accept-risk
+  action:
+    - key: get-security-context
+      name: Get security context
+      function: get-security-context-fn
+      actionVerb: GET
+      description: Returns, for a package name or advisory id, the services that
+        use it, their owners, open advisories with priority and due dates, the
+        upgrade that fixes them, and Jira issue keys.
+      inputs:
+        component:
+          title: Package or advisory
+          type: string
+          required: true
+          description: A package name without version (lodash,
+            org.apache.logging.log4j:log4j-core) or an advisory id
+            (CVE-2021-44228, GHSA-jfh8-c2jp-5v3q).
+    - key: list-open-risks
+      name: List open security risks
+      function: list-open-risks-fn
+      actionVerb: GET
+      description: Lists open vulnerability findings, overdue first then by
+        priority, optionally filtered by service, team or priority. Shows up
+        to 20 with the total.
+      inputs:
+        service:
+          title: Service
+          type: string
+          required: false
+          description: Part of a service name, for example Checkout.
+        team:
+          title: Team
+          type: string
+          required: false
+          description: Part of an owning team name, for example Pulse.
+        priority:
+          title: Priority
+          type: string
+          required: false
+          description: One of P1, P2, P3 or P4.
+    - key: accept-risk
+      name: Accept a security risk
+      function: accept-risk-fn
+      actionVerb: CREATE
+      description: Records a time-limited risk acceptance (owning team or Jira
+        admins only; audited and commented on the Jira issue). Before calling,
+        confirm with the user the package or advisory, their own reason, and
+        the number of days. Never invent a reason.
+      inputs:
+        component:
+          title: Package or advisory
+          type: string
+          required: true
+          description: The package name without version (lodash) or an
+            advisory id (CVE-2021-44228).
+        advisory:
+          title: Advisory
+          type: string
+          required: false
+          description: Only this advisory id, when component is a package.
+            Leave empty to accept all open advisories of the package.
+        service:
+          title: Service
+          type: string
+          required: false
+          description: Part of the service name, needed when the package is
+            used by several services.
+        reason:
+          title: Reason
+          type: string
+          required: true
+          description: Why the risk is accepted, at least 10 characters, in
+            the user's words.
+        days:
+          title: Days
+          type: integer
+          required: true
+          description: How many days the acceptance lasts, from 1 to 90.
+  rovo:mcp:
+    - key: security-context-mcp
+      name: Security Context
+      tools:
+        - get-security-context
+        - list-open-risks
+        - accept-risk
+  jira:adminPage:
+    - key: admin-page
+      title: Security Context
+      resource: admin-ui
+      render: native
+      resolver:
+        function: admin-resolver
+  jira:issueContext:
+    - key: issue-panel
+      title: Security Context
+      label: Security Context
+      resource: panel-ui
+      render: native
+      resolver:
+        function: panel-resolver
+      # Only on issues the app raised (it labels them security-context).
+      displayConditions:
+        jiraExpression: 'issue.labels.includes("security-context")'
+  jira:dashboardGadget:
+    - key: security-gadget
+      title: Security Context
+      description: Open vulnerability findings for your services, overdue items,
+        counts by team, and risk acceptances ending soon.
+      thumbnail: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+      resource: gadget-ui
+      render: native
+      resolver:
+        function: gadget-resolver
+      edit:
+        resource: gadget-edit-ui
+        render: native
+  llm:
+    - key: llm
+      model:
+        - claude
+  consumer:
+    - key: scan-consumer
+      queue: scan-queue
+      function: scan-consumer-fn
+  scheduledTrigger:
+    - key: daily-scan
+      function: daily-scan-fn
+      interval: day
+    - key: weekly-digest
+      function: weekly-digest-fn
+      interval: week
+  function:
+    - key: daily-scan-fn
+      handler: scan/scan.scheduledScan
+      timeoutSeconds: 900
+    - key: weekly-digest-fn
+      handler: digest.weeklyDigest
+      timeoutSeconds: 300
+    - key: scan-consumer-fn
+      handler: scan/scan.queuedScan
+      timeoutSeconds: 900
+    - key: get-security-context-fn
+      handler: index.getSecurityContext
+    - key: list-open-risks-fn
+      handler: index.listOpenRisks
+    - key: accept-risk-fn
+      handler: index.acceptRiskAction
+    - key: admin-resolver
+      handler: admin/resolver.handler
+    - key: panel-resolver
+      handler: panel/resolver.handler
+    - key: gadget-resolver
+      handler: gadget/resolver.handler
+resources:
+  - key: admin-ui
+    path: src/frontend/admin.tsx
+  - key: panel-ui
+    path: src/frontend/panel.tsx
+  - key: gadget-ui
+    path: src/frontend/gadget.tsx
+  - key: gadget-edit-ui
+    path: src/frontend/gadget-edit.tsx
+permissions:
+  scopes:
+    read:jira-work: {}
+    write:jira-work: {}
+    read:space:confluence: {}
+    search:confluence: {}
+    read:page:confluence: {}
+    write:page:confluence: {}
+    storage:app: {}
+    read:graph:project:jira:
+      allowImpersonation: true
+    read:graph:team:atlassian:
+      allowImpersonation: true
+    read:graph:user:atlassian:
+      allowImpersonation: true
+  external:
+    fetch:
+      backend:
+        - address: api.osv.dev
+        - address: api.first.org
+        - address: www.cisa.gov
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  id: ari:cloud:ecosystem::app/54068400-4f89-40ca-976a-3d4221511df5
+  # Required for apps with a rovo:mcp module (enforced from 2027-01-05).
+  rovo:
+    tag: secctx
+    description: Vulnerability exposure, ownership, SLA and risk acceptance for your services
+    keywords:
+      - vulnerabilities
+      - cve
+      - risk-acceptance
+      - ownership
+  storage:
+    entities:
+      - name: service
+        attributes:
+          id:
+            type: string
+          name:
+            type: string
+          jiraProjectKey:
+            type: string
+          teamAri:
+            type: any
+          teamName:
+            type: any
+          contactAccountId:
+            type: any
+          exposure:
+            type: string
+          criticality:
+            type: string
+          revision:
+            type: integer
+        indexes:
+          - name: by-name
+            range:
+              - name
+      - name: component
+        attributes:
+          id:
+            type: string
+          name:
+            type: string
+          ecosystem:
+            type: string
+          version:
+            type: string
+          serviceId:
+            type: string
+        indexes:
+          - name: by-name
+            range:
+              - name
+          - name: by-service
+            partition:
+              - serviceId
+            range:
+              - name
+      - name: finding
+        attributes:
+          id:
+            type: string
+          componentId:
+            type: string
+          serviceId:
+            type: string
+          packageRef:
+            type: string
+          advisoryId:
+            type: string
+          cveId:
+            type: any
+          summary:
+            type: string
+          cvss:
+            type: any
+          cvssSource:
+            type: string
+          epss:
+            type: any
+          kev:
+            type: boolean
+          fixedVersion:
+            type: any
+          priority:
+            type: string
+          score:
+            type: float
+          action:
+            type: string
+          reasons:
+            type: any
+          status:
+            type: string
+          firstSeen:
+            type: string
+          lastSeen:
+            type: string
+          resolvedAt:
+            type: any
+          issueKey:
+            type: any
+          acceptance:
+            type: any
+          slaFrom:
+            type: any
+        indexes:
+          - name: by-status
+            partition:
+              - status
+            range:
+              - priority
+          - name: by-service
+            partition:
+              - serviceId
+            range:
+              - priority

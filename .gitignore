@@ -1,0 +1,28 @@
+# Dependencies and build/test output
+node_modules/
+coverage/
+*.log
+
+# Local Forge CLI state (per-developer)
+.forge/
+
+# Secrets and local environment
+.env
+.env.*
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
+
+# Archives
+*.zip
+
+# Screenshots (taken while testing; never part of the repo)
+*.png
+*.jpg
+*.jpeg
+
+# Private working notes
+PORT_NOTES.md
+PLAN.md
