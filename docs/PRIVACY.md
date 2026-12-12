@@ -12,12 +12,14 @@ Security Context ("the app") is a Forge app for Jira and Confluence, built by Os
 
 ## Data the app stores
 
+This includes personal data: Atlassian account ids, a display name in the audit log, and any personal details that appear in free text (acceptance reasons and excerpts). The app does not store email addresses.
+
 Stored in Forge storage for your site:
 
 - **Inventory set up by your admins:** service names, Jira project keys, owning team ids and names, the primary contact's Atlassian account id, and package names and versions.
-- **Findings:** advisory ids, scores, priorities, due dates, linked Jira issue keys, and risk acceptances (who accepted, the reason given, and the end date).
+- **Findings:** advisory ids, scores, priorities, due dates, linked Jira issue keys, and risk acceptances (who accepted, the reason given, and the end date). Reasons are free text and may mention people.
 - **Prior-decision records:** titles, links and short excerpts of Confluence pages and Jira issues on your site that mention a tracked advisory or package, plus the AI-generated summary of them.
-- **Audit log:** who changed what and when, by Atlassian account id.
+- **Audit log:** who changed what and when, by Atlassian account id. Service changes also record the primary contact's display name.
 - **Settings:** SLA targets, the chosen Confluence space, and the account id used for background Teamwork Graph reads.
 
 The app also writes to your site: it creates and comments on Jira issues, and publishes Confluence pages (the weekly digest, and an optional sample page).
