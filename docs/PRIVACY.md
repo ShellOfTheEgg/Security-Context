@@ -34,7 +34,7 @@ None of these requests include user names, account ids, email addresses, issue c
 
 ## AI processing
 
-- **Forge LLM:** when a scan finds Confluence pages or Jira issues that may record a past decision, the app sends their titles, status, dates and excerpts, the package, the service name, exposure and criticality, and the advisory ids, priorities and public summaries to Atlassian's Forge LLM service to classify them. No account ids or names are included. This runs on Atlassian's platform under Atlassian's terms.
+- **Forge LLM:** when a scan finds Confluence pages or Jira issues that may record a past decision, the app sends their titles, status, dates and excerpts, the package, the service name, exposure and criticality, and the advisory ids, priorities and public summaries to Atlassian's Forge LLM service to classify them. No account ids are included; the excerpts are free text written by your users and may mention people. This runs on Atlassian's platform under Atlassian's terms.
 - **Rovo:** if you use the app's Rovo agent or its tools, Rovo processes your questions and the app's answers under Atlassian's terms.
 
 ## Access and permissions
@@ -42,6 +42,7 @@ None of these requests include user names, account ids, email addresses, issue c
 - The app reads only the data its Forge scopes allow.
 - Rovo answers, the dashboard gadget and MCP tools only show services in Jira projects the asking user can browse.
 - The developer cannot read your site's Forge storage.
+- While a scan runs (at most 16 minutes), the account id of the person who started it is stored as the scan lock.
 - The developer can see the app's operational logs in the Atlassian developer console. These may contain package names, counts and error messages, and are kept as long as Atlassian retains Forge logs.
 
 ## Retention and deletion

@@ -22,7 +22,7 @@ describe('search terms and queries', () => {
   it('builds phrase searches and keeps our own open issues out of Jira results', () => {
     const t = { advisories: ['CVE-2021-44228'], packageTerm: 'log4j-core' };
     expect(cql(t)).toBe('type = page AND (text ~ "\\"CVE-2021-44228\\"" OR text ~ "\\"log4j-core\\"") ORDER BY lastmodified DESC');
-    expect(jql(t, 'SECOPS-1')).toContain('NOT (labels = "security-context" AND statusCategory != Done)');
+    expect(jql(t, 'SECOPS-1')).toContain('(labels is EMPTY OR NOT (labels = "security-context" AND statusCategory != Done))');
     expect(jql(t, 'SECOPS-1')).toContain('key != "SECOPS-1"');
     expect(jql({ advisories: ['a"b\\c'], packageTerm: null })).toContain('text ~ "\\"abc\\""');
   });
@@ -66,6 +66,18 @@ describe('parseJudgement', () => {
     expect(parseJudgement(reply({ candidates: [], recommendation: { action: 'ignore', reason: 'r' } }), refs)).toBeNull();
     expect(parseJudgement('no json here', refs)).toBeNull();
     expect(parseJudgement('{ broken', refs)).toBeNull();
+  });
+
+  it('never recommends following a decision when no record is relevant', () => {
+    const j = parseJudgement(
+      reply({
+        candidates: [{ ref: 'jira:OPS-9', relevant: true, decision: 'unrelated', summary: 'about another library' }],
+        recommendation: { action: 'follow_prior_decision', reason: 'r' },
+      }),
+      refs,
+    );
+    expect(j?.candidates[0].relevant).toBe(false);
+    expect(j?.recommendation.action).toBe('review');
   });
 
   it('sends every record with its ref and marks records as data', () => {

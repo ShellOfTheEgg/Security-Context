@@ -91,10 +91,12 @@ export function parseJudgement(text: string, refs: Set<string>): Omit<Judgement,
     if (!refs.has(ref) || seen.has(ref)) continue; // the model cannot add or repeat sources
     if (typeof c.relevant !== 'boolean' || !DECISIONS.includes(c.decision as Decision) || typeof c.summary !== 'string') continue;
     seen.add(ref);
-    candidates.push({ ref, relevant: c.relevant, decision: c.decision as Decision, summary: c.summary.trim().slice(0, 300) });
+    // "unrelated" cannot be relevant, whatever the model says.
+    candidates.push({ ref, relevant: c.relevant && c.decision !== 'unrelated', decision: c.decision as Decision, summary: c.summary.trim().slice(0, 300) });
   }
-  const action = r.recommendation.action as (typeof ACTIONS)[number];
+  let action = r.recommendation.action as (typeof ACTIONS)[number];
   if (!ACTIONS.includes(action) || typeof r.recommendation.reason !== 'string') return null;
+  if (action === 'follow_prior_decision' && !candidates.some((c) => c.relevant)) action = 'review'; // nothing to follow
   return { candidates, recommendation: { action, reason: r.recommendation.reason.trim().slice(0, 300) } };
 }
 

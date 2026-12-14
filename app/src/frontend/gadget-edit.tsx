@@ -36,11 +36,11 @@ function Edit() {
       <ErrorBanner error={error} />
       <Box>
         <Label labelFor="gadget-team">Team</Label>
-        <Select inputId="gadget-team" isLoading={!options} options={teamOptions} value={teamOptions.find((o) => o.value === team) ?? teamOptions[0]} onChange={(o: Option) => setTeam(o.value)} />
+        <Select inputId="gadget-team" isLoading={!options && !error} options={teamOptions} value={teamOptions.find((o) => o.value === team) ?? teamOptions[0]} onChange={(o: Option) => setTeam(o.value)} />
       </Box>
       <Box>
         <Label labelFor="gadget-service">Service</Label>
-        <Select inputId="gadget-service" isLoading={!options} options={serviceOptions} value={serviceOptions.find((o) => o.value === service) ?? serviceOptions[0]} onChange={(o: Option) => setService(o.value)} />
+        <Select inputId="gadget-service" isLoading={!options && !error} options={serviceOptions} value={serviceOptions.find((o) => o.value === service) ?? serviceOptions[0]} onChange={(o: Option) => setService(o.value)} />
       </Box>
       <Inline space="space.100">
         <Button appearance="primary" onClick={save}>

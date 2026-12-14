@@ -38,7 +38,7 @@ export const cql = (t: Terms) => `type = page AND (${anyOf(t)}) ORDER BY lastmod
 
 /** Our own open issues are excluded (they are not decisions); resolved ones stay, they record a fix. */
 export const jql = (t: Terms, excludeKey?: string | null) =>
-  `(${anyOf(t)}) AND NOT (labels = "security-context" AND statusCategory != Done)${excludeKey ? ` AND key != "${excludeKey.replace(/[^A-Z0-9-]/gi, '')}"` : ''} ORDER BY updated DESC`;
+  `(${anyOf(t)}) AND (labels is EMPTY OR NOT (labels = "security-context" AND statusCategory != Done))${excludeKey ? ` AND key != "${excludeKey.replace(/[^A-Z0-9-]/gi, '')}"` : ''} ORDER BY updated DESC`;
 
 const clip = (s: string) => (s.length > EXCERPT ? `${s.slice(0, EXCERPT)}...` : s);
 
@@ -144,11 +144,9 @@ export async function searchJira(t: Terms, as: As, excludeKey?: string | null): 
   });
 }
 
-/** Both sources; one failing does not hide the other. */
-export async function findCandidates(t: Terms, as: As, excludeKey?: string | null): Promise<Candidate[]> {
-  const [pages, issues] = await Promise.all([
-    searchConfluence(t, as).catch((e) => (console.log(String(e)), [] as Candidate[])),
-    searchJira(t, as, excludeKey).catch((e) => (console.log(String(e)), [] as Candidate[])),
-  ]);
+/** Both sources; one failing does not hide the other. Names of failed sources are pushed to `failed`. */
+export async function findCandidates(t: Terms, as: As, excludeKey?: string | null, failed: string[] = []): Promise<Candidate[]> {
+  const guard = (source: string, p: Promise<Candidate[]>) => p.catch((e) => (console.log(`${source} search failed: ${String(e)}`), failed.push(source), [] as Candidate[]));
+  const [pages, issues] = await Promise.all([guard('Confluence', searchConfluence(t, as)), guard('Jira', searchJira(t, as, excludeKey))]);
   return [...pages, ...issues];
 }

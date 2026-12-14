@@ -22,7 +22,7 @@ vi.mock('@forge/api', () => ({
     }),
   },
 }));
-vi.mock('../store', () => ({ audit: vi.fn(async () => undefined) }));
+vi.mock('../store', () => ({ audit: vi.fn(async () => undefined), saveFindings: vi.fn(async () => undefined) }));
 vi.mock('../graph', () => ({ teamMembers: vi.fn(async () => []) }));
 
 const { reassignIssues, syncIssues } = await import('./issues');

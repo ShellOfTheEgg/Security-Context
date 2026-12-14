@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { componentId, DEFAULT_SETTINGS, effectiveSla, isAccepted, parseAcceptance, parseComponent, parseService, parseSla, ValidationError } from './model';
 
-const TEAM = 'ari:cloud:identity::team/954b7ca3-c974-403f-bffa-42e6ee67ff87';
+const TEAM = 'ari:cloud:identity::team/00000000-0000-4000-8000-000000000001';
 
 describe('parseService', () => {
-  const valid = { name: ' Checkout API ', jiraProjectKey: 'PLAT', teamAri: TEAM, teamName: 'Team Pulse', contactAccountId: '60ad2eb506bf0c006a432a17', exposure: 'public', criticality: 'high' };
+  const valid = { name: ' Checkout API ', jiraProjectKey: 'PLAT', teamAri: TEAM, teamName: 'Team Pulse', contactAccountId: 'test-account-1', exposure: 'public', criticality: 'high' };
 
   it('creates: trims text, assigns an id and revision 1', () => {
     const { service, expectedRevision } = parseService(valid);
@@ -24,8 +24,8 @@ describe('parseService', () => {
   });
 
   it.each([
-    [{ ...valid, name: '' }, 'name is required'],
-    [{ ...valid, jiraProjectKey: 'plat' }, 'not a valid Jira project key'],
+    [{ ...valid, name: '' }, 'Name is required'],
+    [{ ...valid, jiraProjectKey: 'plat' }, 'not a valid project key'],
     [{ ...valid, teamAri: 'ari:cloud:jira::site/123' }, 'teamAri is not valid'],
     [{ ...valid, exposure: 'everywhere' }, 'exposure must be one of'],
     [{ ...valid, contactAccountId: 'bad id with spaces' }, 'contactAccountId is not valid'],
@@ -58,6 +58,10 @@ describe('parseComponent', () => {
   it.each([
     [{ ...valid, ecosystem: 'apt' }, 'ecosystem must be one of'],
     [{ ...valid, version: '4.17 .15' }, 'must not contain spaces'],
+    [{ ...valid, version: '^4.17.15' }, 'not a range'],
+    [{ ...valid, version: '4.x' }, 'not a range'],
+    [{ ...valid, version: 'latest' }, 'not a range'],
+    [{ ...valid, version: '>=1.2' }, 'not a range'],
     [{ ...valid, serviceId: 'svc-2' }, 'does not match a service'],
     [{ ...valid, name: 'Lodash' }, 'npm package names are lowercase'],
     [{ ...valid, ecosystem: 'Maven', name: 'log4j-core' }, 'group:artifact'],

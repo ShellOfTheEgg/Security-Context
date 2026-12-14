@@ -10,6 +10,7 @@ import { upgradePlan } from '../scan/upgrade';
 import * as store from '../store';
 
 // shortcut: caps new issues per scan so a large inventory cannot flood a project or the 25s manual-scan limit; the rest are raised on later scans.
+const MAX_LISTED = 25; // keeps the description under Jira's 32,767-character limit
 export const MAX_ISSUES_PER_SCAN = 10;
 
 // ---- Atlassian Document Format helpers ----
@@ -70,11 +71,13 @@ export const needsContext = (findings: Finding[]) => findings.some((f) => f.prio
 export function decisionsSection(d: DecisionRecord | null): Adf[] {
   if (!d) return [];
   const n = d.candidates.length;
-  if (!n) return [para(txt('Prior decisions: no Confluence page or Jira issue mentions these advisories or this package.'))];
+  const gap = d.unavailable?.length ? [para(txt(`(${d.unavailable.join(' and ')} search unavailable during this scan; check there manually.)`))] : [];
+  if (!n) return gap.length ? gap : [para(txt('Prior decisions: no Confluence page or Jira issue mentions these advisories or this package.'))];
   if (!d.judgement) {
     return [
       para(txt(`Prior decisions: ${n} record${n === 1 ? '' : 's'} mention these advisories (automatic review unavailable). Check them before fixing:`)),
       list(d.candidates.map((c) => [txt(c.title, c.url)])),
+      ...gap,
     ];
   }
   const judged = new Map(d.judgement.candidates.map((j) => [j.ref, j]));
@@ -85,6 +88,7 @@ export function decisionsSection(d: DecisionRecord | null): Adf[] {
       ? list(relevant.map((c) => [txt(`[${DECISION_LABEL[judged.get(c.ref)!.decision]}] `), txt(c.title, c.url), txt(`: ${judged.get(c.ref)!.summary}`)]))
       : para(txt('None of them records a decision about this exposure.')),
     para(txt(`Recommendation: ${ACTION_LABEL[d.judgement.recommendation.action]}. ${d.judgement.recommendation.reason}`)),
+    ...gap,
   ];
 }
 
@@ -107,7 +111,7 @@ export function issueFields(
           plan.kind === 'major' ? 'This crosses a major version: review the release notes for breaking changes before deploying.' : 'This stays within the same major version, so no breaking changes are expected.'
         }${unfixedNote}`;
 
-  const rows = sorted.map((f) => {
+  const rows = sorted.slice(0, MAX_LISTED).map((f) => {
     const signals = [
       f.cvss === null ? 'CVSS not published' : `CVSS ${f.cvss.toFixed(1)}${f.cvssSource === 'label' ? ' (estimated)' : ''}`,
       ...(f.epss === null ? [] : [`EPSS ${(f.epss * 100).toFixed(1)}%`]),
@@ -139,6 +143,7 @@ export function issueFields(
       ...decisionsSection(decisions),
       para(txt('Advisories:')),
       list(rows),
+      ...(sorted.length > MAX_LISTED ? [para(txt(`+${sorted.length - MAX_LISTED} more advisories, listed in the Security Context admin page.`))] : []),
       para(txt(`Why ${top.priority}:`)),
       bullets(top.reasons.length ? top.reasons : ['Default weighting']),
       ...owner,
@@ -249,8 +254,9 @@ export async function reassignIssues(serviceId: string, from: string | null, to:
 async function newDecisionLines(component: InventoryComponent, service: Service, findings: Finding[], key: string): Promise<string[]> {
   const stored = await store.getDecisions<DecisionRecord>(component.id);
   const known = new Set(stored?.candidates.map((c) => c.ref) ?? []);
-  const found = await findCandidates(searchTerms(component, findings), 'app', key);
-  if (!found.some((c) => !known.has(c.ref))) return [];
+  const failed: string[] = [];
+  const found = await findCandidates(searchTerms(component, findings), 'app', key, failed);
+  if (failed.length || !found.some((c) => !known.has(c.ref))) return []; // on a failed search, retry next scan
   const record = await priorDecisions(component, service, findings, key);
   if (!record) return [];
   const judged = new Map(record.judgement?.candidates.map((j) => [j.ref, j]) ?? []);
@@ -346,6 +352,8 @@ export async function syncIssues(
       for (const f of findings) f.issueKey = key;
       out.updated.push(...findings);
       out.created++;
+      // Saved now, not at the end of the scan: a timeout later must not lead to a duplicate issue.
+      await store.saveFindings(findings).catch((e) => console.error(`Saving ${key} on its findings failed`, e));
       await store.audit({ actor, action: 'issue.created', subject, detail: `${key}: ${fields.summary}, due ${fields.duedate}` });
     } catch (e) {
       out.failed++; // issueKey stays unset, so the next scan retries

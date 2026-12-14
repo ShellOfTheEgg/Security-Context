@@ -194,7 +194,7 @@ function ServiceModal({
         <Button appearance="subtle" onClick={onClose}>
           Cancel
         </Button>
-        <Button appearance="primary" isDisabled={saving} onClick={save}>
+        <Button appearance="primary" isDisabled={saving || !draft.name.trim() || !draft.jiraProjectKey} onClick={save}>
           Save
         </Button>
       </ModalFooter>
@@ -227,7 +227,9 @@ function SampleModal({ projects, digestSpaceKey, onClose, onLoaded }: { projects
         teamName: teams.find((t) => t.ari === teamAri)?.name ?? null,
       });
       onLoaded(
-        `Added ${r.services} service(s) and ${r.components} component(s)${r.pageUrl ? ' and a sample decision page in Confluence' : ''}. A scan starts in about a minute: Jira issues appear in ${projectKey}, and findings in the Findings tab.`,
+        r.services === 0
+          ? `The sample services already exist, so nothing was added; their Jira issues stay in the project chosen the first time. A scan starts in about a minute.`
+          : `Added ${r.services} service(s) and ${r.components} component(s)${r.pageUrl ? ' and a sample decision page in Confluence' : ''}. A scan starts in about a minute: Jira issues appear in ${projectKey}, and findings in the Findings tab (click Refresh there).`,
       );
     } catch (e) {
       setError(String((e as Error).message ?? e));
@@ -292,19 +294,25 @@ function ServicesTab({
   const [notice, setNotice] = useState<string | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState<string | null>(null);
 
   useEffect(() => {
     call<Project[]>('listProjects').then(setProjects).catch((e) => setError(String(e.message ?? e)));
   }, []);
 
   const remove = async (s: Service) => {
+    if (confirming !== s.id) return setConfirming(s.id);
     setError(null);
+    setBusy(true);
     try {
       await call('deleteService', { id: s.id, revision: s.revision });
       reload();
     } catch (e) {
       setError(String((e as Error).message ?? e));
     }
+    setBusy(false);
+    setConfirming(null);
   };
 
   const packagesOf = (serviceId: string) => components.filter((c) => c.serviceId === serviceId).map((c) => c.name);
@@ -333,8 +341,8 @@ function ServicesTab({
             <Button appearance="subtle" onClick={() => setEditing(s)}>
               Edit
             </Button>
-            <Button appearance="subtle" onClick={() => remove(s)}>
-              Delete
+            <Button appearance={confirming === s.id ? 'danger' : 'subtle'} isDisabled={busy} onClick={() => remove(s)}>
+              {confirming === s.id ? 'Confirm delete' : 'Delete'}
             </Button>
           </Inline>
         ),
@@ -398,27 +406,22 @@ function ServicesTab({
 function ComponentsTab({ services, components, reload }: { services: Service[]; components: InventoryComponent[]; reload: () => void }) {
   const [draft, setDraft] = useState({ name: '', ecosystem: 'npm', version: '', serviceId: '' });
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const serviceOptions = services.map((s) => ({ label: s.name, value: s.id }));
 
-  const add = async () => {
+  const run = async (action: () => Promise<unknown>) => {
     setError(null);
+    setBusy(true);
     try {
-      await call('saveComponent', draft);
-      setDraft({ ...draft, name: '', version: '' });
+      await action();
       reload();
     } catch (e) {
       setError(String((e as Error).message ?? e));
     }
+    setBusy(false);
   };
-  const remove = async (id: string) => {
-    setError(null);
-    try {
-      await call('deleteComponent', { id });
-      reload();
-    } catch (e) {
-      setError(String((e as Error).message ?? e));
-    }
-  };
+  const add = () => run(() => call('saveComponent', draft).then(() => setDraft({ ...draft, name: '', version: '' })));
+  const remove = (id: string) => run(() => call('deleteComponent', { id }));
 
   const rows = components.map((c) => ({
     key: c.id,
@@ -430,7 +433,7 @@ function ComponentsTab({ services, components, reload }: { services: Service[]; 
       {
         key: 'actions',
         content: (
-          <Button appearance="subtle" onClick={() => remove(c.id)}>
+          <Button appearance="subtle" isDisabled={busy} onClick={() => remove(c.id)}>
             Remove
           </Button>
         ),
@@ -468,7 +471,7 @@ function ComponentsTab({ services, components, reload }: { services: Service[]; 
               onChange={(o: Option) => setDraft({ ...draft, serviceId: o.value })}
             />
           </Box>
-          <Button appearance="primary" onClick={add}>
+          <Button appearance="primary" isDisabled={busy || !draft.name.trim() || !draft.version.trim() || !draft.serviceId} onClick={add}>
             Add component
           </Button>
         </Inline>
@@ -688,6 +691,7 @@ function FindingsTab() {
   const [rows, setRows] = useState<FindingRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [accepting, setAccepting] = useState<FindingRow | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
 
   const load = () =>
     call<FindingRow[]>('listFindings')
@@ -699,12 +703,14 @@ function FindingsTab() {
 
   const revoke = async (row: FindingRow) => {
     setError(null);
+    setBusy(row.id);
     try {
       await call('revokeRisk', { ids: [row.id] });
       await load();
     } catch (e) {
       setError(String((e as Error).message ?? e));
     }
+    setBusy(null);
   };
 
   const table = (rows ?? []).map((r) => ({
@@ -737,7 +743,7 @@ function FindingsTab() {
       {
         key: 'actions',
         content: r.riskAccepted ? (
-          <Button appearance="subtle" onClick={() => revoke(r)}>
+          <Button appearance="subtle" isDisabled={busy !== null} onClick={() => revoke(r)}>
             Revoke
           </Button>
         ) : (
@@ -774,7 +780,7 @@ function FindingsTab() {
         }}
         rows={table}
         isLoading={rows === null}
-        emptyView={<Text>No open findings. Run a scan from the Audit log tab.</Text>}
+        emptyView={<Text>No findings yet. If a scan is running, click Refresh in a minute; otherwise run one from the Audit log tab.</Text>}
       />
       <ModalTransition>
         {accepting && (
@@ -802,18 +808,20 @@ function App() {
   const [error, setError] = useState<string | null>(null);
   const reload = () =>
     call<State>('getState')
-      .then(setState)
+      .then((s) => (setState(s), setError(null)))
       .catch((e) => setError(String(e.message ?? e)));
 
   useEffect(() => {
     reload();
   }, []);
 
-  if (error) return <ErrorBanner error={error} />;
-  if (!state) return <Text>Loading...</Text>;
+  if (!state) return error ? <ErrorBanner error={error} /> : <Text>Loading...</Text>;
 
   return (
-    <Tabs id="security-context-admin">
+    <Stack space="space.100">
+    <ErrorBanner error={error} />
+    {/* Unmounting reloads Findings and the Audit log each time their tab is opened. */}
+    <Tabs id="security-context-admin" shouldUnmountTabPanelOnChange>
       <TabList>
         <Tab>Findings</Tab>
         <Tab>Services</Tab>
@@ -838,7 +846,7 @@ function App() {
       </TabPanel>
       <TabPanel>
         <Box paddingBlock="space.200">
-          <SettingsTab key={JSON.stringify([state.settings, state.services.map((s) => s.teamAri)])} settings={state.settings} services={state.services} reload={reload} />
+          <SettingsTab key={JSON.stringify(state.services.map((s) => s.teamAri))} settings={state.settings} services={state.services} reload={reload} />
         </Box>
       </TabPanel>
       <TabPanel>
@@ -847,6 +855,7 @@ function App() {
         </Box>
       </TabPanel>
     </Tabs>
+    </Stack>
   );
 }
 

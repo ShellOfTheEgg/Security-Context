@@ -61,10 +61,14 @@ const ID = /^[\w-]{1,64}$/;
 
 type Input = Record<string, unknown>;
 
+// Names shown on screen, so validation messages match the form.
+const LABELS: Record<string, string> = { name: 'Name', jiraProjectKey: 'Jira project', teamName: 'Team', serviceId: 'Service', version: 'Version', reason: 'Reason' };
+const label = (field: string) => LABELS[field] ?? field;
+
 function text(input: Input, field: string, max = 200): string {
   const value = input[field];
-  if (typeof value !== 'string' || !value.trim()) throw new ValidationError(`${field} is required`);
-  if (value.trim().length > max) throw new ValidationError(`${field} must be at most ${max} characters`);
+  if (typeof value !== 'string' || !value.trim()) throw new ValidationError(`${label(field)} is required`);
+  if (value.trim().length > max) throw new ValidationError(`${label(field)} must be at most ${max} characters`);
   return value.trim();
 }
 
@@ -106,7 +110,7 @@ export function parseService(raw: unknown): { service: Service; expectedRevision
   const existingId = optional(input, 'id', ID);
   const expectedRevision = existingId ? revision(input) : null;
   const jiraProjectKey = text(input, 'jiraProjectKey', 10);
-  if (!PROJECT_KEY.test(jiraProjectKey)) throw new ValidationError('jiraProjectKey is not a valid Jira project key');
+  if (!PROJECT_KEY.test(jiraProjectKey)) throw new ValidationError('Jira project is not a valid project key');
   const teamAri = optional(input, 'teamAri', TEAM_ARI);
   const service: Service = {
     id: existingId ?? randomUUID(),
@@ -125,9 +129,11 @@ export function parseService(raw: unknown): { service: Service; expectedRevision
 export function parseComponent(raw: unknown, serviceIds: Set<string>): InventoryComponent {
   const input = asInput(raw);
   const version = text(input, 'version', 100);
-  if (/\s/.test(version)) throw new ValidationError('version must not contain spaces');
+  if (/\s/.test(version)) throw new ValidationError('Version must not contain spaces');
+  // OSV matches exact versions only; a range would silently find nothing.
+  if (/[\^~<>=*|,]|^latest$|(^|\.)x(\.|$)/i.test(version)) throw new ValidationError('Version must be the exact installed version (for example 4.17.15), not a range or "latest"');
   const serviceId = text(input, 'serviceId', 64);
-  if (!serviceIds.has(serviceId)) throw new ValidationError('serviceId does not match a service');
+  if (!serviceIds.has(serviceId)) throw new ValidationError('Service does not match a service');
   const ecosystem = oneOf(input, 'ecosystem', ECOSYSTEMS);
   const name = packageName(ecosystem, text(input, 'name', 214));
   return { id: componentId(serviceId, ecosystem, name), name, ecosystem, version, serviceId };

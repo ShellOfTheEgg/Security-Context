@@ -1,6 +1,6 @@
 // Backend for the Security Context dashboard gadget: read-only, limited to services in projects the viewer can browse.
 import Resolver from '@forge/resolver';
-import { loadForUser, NO_ACCESS } from '../index';
+import { loadForUser } from '../index';
 import { allOpen, Data, lastScan, teamCounts } from '../rovo/context';
 
 export interface GadgetConfig {
@@ -38,7 +38,7 @@ const resolver = new Resolver();
 
 resolver.define('getSummary', async ({ payload }: { payload?: Record<string, unknown> }) => {
   const d = await loadForUser();
-  if (!d) return { ok: false as const, error: NO_ACCESS };
+  if (!d) return { ok: false as const, error: 'Could not check which Jira projects you can browse. Reload the dashboard; if this persists, ask a Jira admin to check the app is installed.' };
   return { ok: true as const, data: dashboardSummary(d, { team: name(payload?.team), service: name(payload?.service) }) };
 });
 

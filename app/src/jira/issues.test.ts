@@ -84,6 +84,17 @@ describe('issueFields', () => {
     expect(d).toContain('crosses a major version');
     expect(d).toContain('1 advisory below has no published fix');
   });
+
+  it('lists at most 25 advisories, and says when the decision search was unavailable', () => {
+    const many = Array.from({ length: 30 }, (_, i) => finding({ id: `m${i}`, advisoryId: `GHSA-m${i}`, cveId: null, kev: false }));
+    const record = { at: '', terms: { advisories: [], packageTerm: null }, candidates: [], judgement: null, unavailable: ['Confluence'] };
+    const d = json(issueFields(component, service, many, '1', DEFAULT_SLA, null, record).description);
+    expect(d).toContain('GHSA-m24');
+    expect(d).not.toContain('GHSA-m25"');
+    expect(d).toContain('+5 more advisories');
+    expect(d).toContain('Confluence search unavailable');
+    expect(d).not.toContain('no Confluence page or Jira issue mentions');
+  });
 });
 
 describe('helpers', () => {

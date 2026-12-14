@@ -37,7 +37,16 @@ export async function runScan(actor: string): Promise<ScanSummary> {
 
   const advisories = components.length ? await fetchAdvisories(components) : new Map();
   const cves = [...advisories.values()].flat().flatMap((a) => (a.cveId ? [a.cveId] : []));
-  const [epss, kev] = await Promise.all([cves.length ? fetchEpss(cves) : new Map<string, number>(), cves.length ? fetchKevCves() : new Set<string>()]);
+  const existing = [...(await store.findingsByStatus('open')), ...(await store.findingsByStatus('resolved'))];
+  // EPSS and KEV only adjust priority: if one is down, keep the values from the last scan instead of failing.
+  const degraded: string[] = [];
+  const previous = <T>(source: string, value: T) => (e: unknown) => (console.error(`${source} unavailable`, e), degraded.push(`${source} unavailable, previous values kept`), value);
+  const [epss, kev] = cves.length
+    ? await Promise.all([
+        fetchEpss(cves).catch(previous('EPSS', new Map(existing.flatMap((f) => (f.cveId && f.epss !== null ? [[f.cveId, f.epss] as const] : []))))),
+        fetchKevCves().catch(previous('CISA KEV', new Set(existing.flatMap((f) => (f.cveId && f.kev ? [f.cveId] : []))))),
+      ])
+    : [new Map<string, number>(), new Set<string>()];
 
   const observed: Observation[] = [];
   for (const c of components) {
@@ -70,7 +79,6 @@ export async function runScan(actor: string): Promise<ScanSummary> {
     }
   }
 
-  const existing = [...(await store.findingsByStatus('open')), ...(await store.findingsByStatus('resolved'))];
   const r = reconcile(existing, observed, new Date().toISOString());
   const expired = expireAcceptances([...r.opened, ...r.reopened, ...r.reprioritized.map((x) => x.after), ...r.unchanged], new Date().toISOString().slice(0, 10));
   await store.saveFindings([...r.opened, ...r.reopened, ...r.reprioritized.map((x) => x.after), ...r.unchanged, ...r.resolved]);
@@ -114,26 +122,30 @@ export async function runScan(actor: string): Promise<ScanSummary> {
     actor,
     action: 'scan.completed',
     subject: `${summary.components} component(s), ${summary.open} open finding(s)`,
-    detail: `opened ${summary.opened}, reopened ${summary.reopened}, reprioritized ${summary.reprioritized}, resolved ${summary.resolved}; issues created ${summary.issuesCreated}, failed ${summary.issuesFailed}, waiting for the next scan ${summary.issuesPending}`,
+    detail: `opened ${summary.opened}, reopened ${summary.reopened}, reprioritized ${summary.reprioritized}, resolved ${summary.resolved}; issues created ${summary.issuesCreated}, failed ${summary.issuesFailed}, waiting for the next scan ${summary.issuesPending}${degraded.length ? `; ${degraded.join('; ')}` : ''}`,
   });
   return summary;
 }
 
 async function lockedScan(actor: string, label: string, privacyCheck = false): Promise<void> {
-  if (!(await store.acquireScanLock(actor))) {
+  const acquired = await store.acquireScanLock(actor).catch(async (e) => {
+    await store.audit({ actor, action: 'scan.failed', subject: label, detail: `Could not take the scan lock: ${String(e)}` }).catch(() => undefined);
+    throw e;
+  });
+  if (!acquired) {
     await store.audit({ actor, action: 'scan.skipped', subject: label, detail: 'Another scan is still running; this one was not started' });
     return;
   }
   try {
     const summary = await runScan(actor);
     console.log(`${label} completed`, JSON.stringify(summary));
-    // A failed privacy check must not fail the scan; it runs again tomorrow.
-    if (privacyCheck) await removeClosedAccounts().catch((e) => console.error('Closed-account check failed', e));
   } catch (e) {
     console.error(`${label} failed`, e);
     await store.audit({ actor, action: 'scan.failed', subject: label, detail: String(e) }).catch(() => undefined);
     throw e;
   } finally {
+    // Runs even when the scan failed (e.g. OSV down); a failed check runs again tomorrow.
+    if (privacyCheck) await removeClosedAccounts().catch((e) => console.error('Closed-account check failed', e));
     await store.releaseScanLock();
   }
 }

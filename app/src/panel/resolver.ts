@@ -5,7 +5,7 @@ import { acceptRisk, canAccept, revokeRisk } from '../acceptance';
 import type { DecisionRecord } from '../context/prior';
 import { load } from '../index';
 import { ACTION_LABEL, DECISION_LABEL } from '../jira/issues';
-import { parseAcceptance, ValidationError } from '../model';
+import { isAccepted, parseAcceptance, ValidationError } from '../model';
 import { allOpen, Data } from '../rovo/context';
 import * as store from '../store';
 
@@ -72,20 +72,23 @@ resolver.define(
 );
 
 /** Only findings tracked by this issue, and only for people allowed to accept for its service. */
-export async function authorize(payload: Record<string, unknown>, ctx: Ctx, key: string) {
-  const { open, service } = forIssue(await load(), key);
+export async function authorize(payload: Record<string, unknown>, ctx: Ctx, key: string, accepting = false) {
+  const d = await load();
+  const { open, service } = forIssue(d, key);
   const mine = new Set(open.map((f) => f.id));
   const ids = payload.ids;
   if (!Array.isArray(ids) || !ids.length || !ids.every((id) => typeof id === 'string' && mine.has(id))) throw new ValidationError('Those findings are not tracked by this issue. Reload the panel.');
   if (!service || !(await canAccept(ctx.accountId, service))) {
     throw new ValidationError(`Only members of ${service?.teamName ?? 'the owning team'} or Jira admins can accept or revoke risks here.`);
   }
+  // Re-accepting would quietly extend the 90-day limit; revoking first leaves a visible trail.
+  if (accepting && open.some((f) => ids.includes(f.id) && isAccepted(f, d.today))) throw new ValidationError('That risk is already accepted. Revoke it first to change the reason or date.');
   return ids as string[];
 }
 
 resolver.define(
   'acceptRisk',
-  handle(async (p, ctx, key) => acceptRisk(await authorize(p, ctx, key), parseAcceptance(p, new Date().toISOString().slice(0, 10)), ctx.accountId)),
+  handle(async (p, ctx, key) => acceptRisk(await authorize(p, ctx, key, true), parseAcceptance(p, new Date().toISOString().slice(0, 10)), ctx.accountId)),
 );
 
 resolver.define(

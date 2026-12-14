@@ -3,7 +3,7 @@ import { DEFAULT_SETTINGS, Finding, Service } from '../model';
 import type { Data } from '../rovo/context';
 
 vi.mock('@forge/resolver', () => ({ default: class { define() {} getDefinitions() {} } }));
-vi.mock('../index', () => ({ loadForUser: vi.fn(), NO_ACCESS: '' }));
+vi.mock('../index', () => ({ loadForUser: vi.fn() }));
 const { dashboardSummary } = await import('./resolver');
 
 const svc = (id: string, name: string, teamName: string | null): Service => ({ id, name, jiraProjectKey: 'SEC', teamAri: teamName ? `ari:cloud:identity::team/${id}` : null, teamName, contactAccountId: null, exposure: 'public', criticality: 'high', revision: 1 });

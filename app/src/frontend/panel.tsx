@@ -17,6 +17,7 @@ function App() {
   const [panel, setPanel] = useState<Panel | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [accepting, setAccepting] = useState<FindingRow | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const load = () =>
     call<Panel>('getPanel')
@@ -28,12 +29,14 @@ function App() {
 
   const revoke = async (row: FindingRow) => {
     setError(null);
+    setBusy(true);
     try {
       await call('revokeRisk', { ids: [row.id] });
       await load();
     } catch (e) {
       setError(String((e as Error).message ?? e));
     }
+    setBusy(false);
   };
 
   if (!panel) return error ? <ErrorBanner error={error} /> : <Text>Loading...</Text>;
@@ -73,7 +76,7 @@ function App() {
             {r.overdue && <Lozenge appearance="removed">overdue</Lozenge>}
             {canAccept &&
               (r.riskAccepted ? (
-                <Button appearance="subtle" spacing="compact" onClick={() => revoke(r)}>
+                <Button appearance="subtle" spacing="compact" isDisabled={busy} onClick={() => revoke(r)}>
                   Revoke
                 </Button>
               ) : (

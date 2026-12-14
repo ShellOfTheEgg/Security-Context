@@ -69,7 +69,7 @@ export function AcceptModal({ row, siblings, onClose, onSaved }: { row: FindingR
             scan puts it back under the SLA.
           </Text>
           <Box>
-            <Label labelFor="accept-reason">Reason (recorded in the audit log and on the Jira issue)</Label>
+            <Label labelFor="accept-reason">Reason, at least 10 characters (recorded in the audit log and on the Jira issue)</Label>
             <TextArea id="accept-reason" value={reason} placeholder="For example: the vulnerable feature is disabled by configuration; upgrade planned for the next release." onChange={(e) => setReason(e.target.value)} />
           </Box>
           <Box>

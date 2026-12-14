@@ -50,6 +50,9 @@ describe('issue panel', () => {
     await expect(authorize({ ids: ['a', 'b'] }, { accountId: 'u' }, 'SEC-1')).resolves.toEqual(['a', 'b']);
     await expect(authorize({ ids: ['a', 'x'] }, { accountId: 'u' }, 'SEC-1')).rejects.toThrow('not tracked by this issue');
     await expect(authorize({ ids: 'a' }, { accountId: 'u' }, 'SEC-1')).rejects.toThrow('not tracked by this issue');
+    data.open[0] = f('a', 'SEC-1', { acceptance: { by: 'u', at: '2026-12-01', until: '2026-12-31', reason: 'mitigated by config' } });
+    await expect(authorize({ ids: ['a'] }, { accountId: 'u' }, 'SEC-1', true)).rejects.toThrow('already accepted');
+    await expect(authorize({ ids: ['a'] }, { accountId: 'u' }, 'SEC-1')).resolves.toEqual(['a']);
     canAccept.mockResolvedValue(false);
     await expect(authorize({ ids: ['a'] }, { accountId: 'u' }, 'SEC-1')).rejects.toThrow('Only members of Team Pulse');
   });

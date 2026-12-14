@@ -9,13 +9,15 @@ export interface DecisionRecord {
   terms: Terms;
   candidates: Candidate[];
   judgement: Judgement | null; // null: nothing found, or the AI step failed (records are listed unjudged)
+  unavailable?: string[]; // sources whose search failed this time
 }
 
 /** Searches as the app (background job). Never throws: a failure means no section, not a failed issue. */
 export async function priorDecisions(component: InventoryComponent, service: Service, findings: Finding[], excludeKey: string | null): Promise<DecisionRecord | null> {
   try {
     const terms = searchTerms(component, findings);
-    const candidates = await findCandidates(terms, 'app', excludeKey);
+    const failed: string[] = [];
+    const candidates = await findCandidates(terms, 'app', excludeKey, failed);
     const judgement = await judge(
       {
         package: `${component.ecosystem}:${component.name}@${component.version}`,
@@ -26,8 +28,9 @@ export async function priorDecisions(component: InventoryComponent, service: Ser
       },
       candidates,
     );
-    const record: DecisionRecord = { at: new Date().toISOString(), terms, candidates, judgement };
-    await store.saveDecisions(component.id, record);
+    const record: DecisionRecord = { at: new Date().toISOString(), terms, candidates, judgement, ...(failed.length ? { unavailable: failed } : {}) };
+    // A partial result is shown but not stored, so it never replaces a complete earlier one.
+    if (!failed.length) await store.saveDecisions(component.id, record);
     return record;
   } catch (e) {
     console.log(`priorDecisions failed for ${component.name}: ${String(e)}`);

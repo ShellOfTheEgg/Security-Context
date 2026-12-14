@@ -57,7 +57,7 @@ This adds two sample services with six real package versions that have known adv
 ### 5. See the results (about 2 minutes later)
 
 - **Audit log tab.** Click **Refresh** until you see `scan.completed`.
-- **Findings tab.** About 40 open advisories, overdue first, each with its priority, due date and Jira issue.
+- **Findings tab.** Click **Refresh** if it is still empty. About 40 open advisories, overdue first, each with its priority, due date and Jira issue.
 - **Your Jira project.** Up to 6 new issues, such as "[P1] Upgrade lodash 4.17.15 to 4.18.0 in Checkout API (sample) (5 advisories)". Open the **lodash** issue:
   - The description explains the priority of each advisory.
   - Its **Prior decisions** section finds the sample Confluence page and classifies it as **risk accepted**. In our tests it noted that the page covers only one of the five advisories and recommended **review**; the AI's wording can vary.
@@ -113,8 +113,8 @@ The default resolution SLAs are P1 2 days, P2 7 days, P3 30 days and P4 90 days.
 ## AI use and cost
 
 - **Forge LLM (Claude Haiku), only in the prior-decisions step:**
-  - **When it runs:** once per new issue, and only for P1 to P3 issues where the search found at least one page or issue.
-  - **What it sends:** titles and the relevant paragraphs of up to 5 records, plus the package, the service profile, and the advisory ids and summaries. No account ids or names are sent.
+  - **When it runs:** once per new issue, and again when new related records appear for an existing issue; only for P1 to P3 issues where the search found at least one page or issue.
+  - **What it sends:** titles and the relevant paragraphs of up to 5 Confluence pages and 5 Jira issues, plus the package, the service profile, and the advisory ids and summaries. No account ids are sent; the excerpts are free text written by your users and may mention people.
   - **Checking the reply:** the answer is validated against the records it was given, so it cannot cite a source that does not exist. If the call fails, the issue lists the records with "automatic review unavailable" instead of guessing.
   - **Cost:** a typical call uses 1,200 to 1,800 tokens, a fraction of a cent.
 - **Rovo** writes its answers from the structured data the app's actions return. The app makes no extra AI calls for them.
@@ -124,21 +124,23 @@ The default resolution SLAs are P1 2 days, P2 7 days, P3 30 days and P4 90 days.
 - **Admin page:** every change made on it requires a Jira administrator.
 - **Accepting a risk** requires membership of the service's owning team (checked in Teamwork Graph) or Jira admin rights, whether from the admin page, the issue panel, Rovo or MCP. Every acceptance and revocation is audited and commented on the issue.
 - **Rovo, MCP and the dashboard gadget** only show services in Jira projects the viewer can browse.
-- **Stored data** stays in Forge storage on your site. The app stores account ids but no names or emails, and it reports stored account ids to Atlassian's personal data reporting API daily, removing closed accounts.
+- **Stored data** stays in Forge storage on your site. The app stores account ids but no names or emails (free text such as acceptance reasons can still mention people), and it reports stored account ids to Atlassian's personal data reporting API daily, removing closed accounts.
 - **Outside Atlassian,** the app only calls OSV.dev, api.first.org and cisa.gov, sending package names, versions and advisory ids. See the [Privacy Policy](docs/PRIVACY.md).
 
 ## Known limitations
 
 - **Manual inventory.** Packages are entered on the admin page or loaded as samples. Reading manifests from repositories is not implemented.
 - **Background search runs as the app.** The prior-decision search for new issues runs as the app, so an issue's "Prior decisions" section can mention a Confluence page that some readers of the issue cannot open. The Rovo agent searches as the asking user.
-- **Up to 10 new issues per scan;** the rest are raised on the next scan.
+- **Up to 10 new issues per scan;** the rest are raised on the next scan. An issue lists at most 25 advisories; the rest are on the admin page.
+- **The digest covers every service.** Anyone who can read the chosen Confluence space sees all findings and acceptance reasons, so choose a space with matching restrictions.
+- **No advisory cache.** Each scan fetches every advisory's details from OSV again; very large inventories (thousands of advisories) could reach Forge's outbound request limits.
+- **Closed issues.** If a team closes an issue and a new advisory for the same component appears, the app comments on the closed issue rather than raising a new one.
 - **Size limits:**
   - the space picker lists the first 100 spaces;
   - the digest tables show up to 50 rows, and up to 100 decisions.
 - **Jira's own Priority field is not changed.** The app's priority is in the issue title and a `priority-pN` label.
 - **External MCP access is a Preview feature** that Atlassian controls per site.
 - **Changing advisory data.** OSV data changes daily, so the exact number of sample advisories can vary.
-- **Not "Runs on Atlassian" eligible.** The app needs public advisory data from outside Atlassian.
 
 ## Development
 
@@ -146,7 +148,7 @@ The default resolution SLAs are P1 2 days, P2 7 days, P3 30 days and P4 90 days.
 cd app
 npm install
 npm run typecheck
-npm test             # vitest, 134 tests
+npm test             # vitest, 140 tests
 forge lint
 forge deploy -e development
 forge install -e development --site <your-site>.atlassian.net -p Jira

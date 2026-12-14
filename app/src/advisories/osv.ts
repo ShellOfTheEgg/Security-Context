@@ -61,7 +61,7 @@ export function normalizeOsvVuln(vuln: OsvVuln, component: Component): Advisory 
     id: vuln.id,
     cveId: vuln.aliases?.find((a) => a.startsWith('CVE-')) ?? (vuln.id.startsWith('CVE-') ? vuln.id : null),
     aliases: vuln.aliases ?? [],
-    summary: vuln.summary || vuln.details?.split('\n')[0] || vuln.id,
+    summary: (vuln.summary || vuln.details?.split('\n')[0] || vuln.id).slice(0, 200), // details can be a paragraph; Jira caps descriptions at 32k
     cvss: fromVector ?? fromLabel,
     cvssSource: fromVector !== null ? 'vector' : fromLabel !== null ? 'label' : 'none',
     cvssVector: vector,
@@ -108,7 +108,9 @@ export async function fetchAdvisories(components: Component[]): Promise<Map<stri
   for (let i = 0; i < ids.length; i += 20) {
     await Promise.all(
       ids.slice(i, i + 20).map(async (id) => {
-        const res = await fetch(`https://api.osv.dev/v1/vulns/${encodeURIComponent(id)}`);
+        // One retry: a single transient error would otherwise fail the whole scan.
+        let res = await fetch(`https://api.osv.dev/v1/vulns/${encodeURIComponent(id)}`);
+        if (!res.ok) res = await fetch(`https://api.osv.dev/v1/vulns/${encodeURIComponent(id)}`);
         if (!res.ok) throw new Error(`OSV vuln ${id} returned ${res.status}`);
         details.set(id, (await res.json()) as OsvVuln);
       }),
